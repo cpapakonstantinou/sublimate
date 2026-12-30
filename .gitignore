@@ -1,0 +1,5 @@
+/build/
+/config.mk
+/config.mk.new
+/nvim/user/
+/nvim/nvim-pack-lock.json

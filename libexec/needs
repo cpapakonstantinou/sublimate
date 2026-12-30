@@ -1,0 +1,40 @@
+#!/bin/sh
+# needs             stops when something that building needs is missing
+# needs --optional  lists optional packages that are missing
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$here/libexec/versions"
+have() { command -v "$1" >/dev/null 2>&1; }
+
+if [ "${1:-}" != --optional ]; then
+  for c in git curl tar xz sha256sum; do have "$c" || die "$c: not found"; done
+  have cc || have gcc || have clang || die "cc: not found"
+  libc=$(getconf GNU_LIBC_VERSION 2>/dev/null | cut -d' ' -f2)
+  if [ -n "$libc" ] && [ "$(printf '%s\n' 2.39 "$libc" | sort -V | head -n 1)" != 2.39 ]; then
+    die "glibc $libc: 2.39 or newer required; install a pack instead, see CLUSTERS in man/sublimate.1"
+  fi
+  exit
+fi
+
+lacks() { # package, programs (any one will do)
+  _p=$1; shift
+  for _x in "$@"; do ! have "$_x" || return 0; done
+  missing="$missing $_p"
+}
+if have apt-get; then family=1 how="apt install"
+elif have dnf; then family=2 how="dnf install"
+elif have pacman; then family=3 how="pacman -S"
+else family=1 how=; fi
+pick() { shift $((family - 1)); printf '%s' "$1"; }
+missing=
+lacks ripgrep rg
+lacks "$(pick poppler-utils poppler-utils poppler)" pdftoppm
+lacks "$(pick librsvg2-bin librsvg2-tools librsvg)" rsvg-convert
+lacks "$(pick imagemagick ImageMagick imagemagick)" magick convert
+lacks "$(pick "latexmk texlive-latex-extra" "latexmk texlive-scheme-medium texlive-standalone" "texlive-binextra texlive-latexextra")" latexmk tectonic pdflatex
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then lacks wl-clipboard wl-copy; else lacks xclip xclip xsel wl-copy; fi
+lacks gnuplot gnuplot
+lacks graphviz dot
+lacks plantuml plantuml
+[ -z "$missing" ] || log "optional packages not found:$missing"
+[ -z "$missing" ] || [ -z "$how" ] || log "to install: sudo $how$missing"

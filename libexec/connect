@@ -1,0 +1,99 @@
+#!/bin/bash
+# Runs in the window of "sublimate --ssh". Logs in, and when an editor of yours
+# is still running on the cluster, offers to go back to it. A cluster may put
+# you on another login node each time, so the way to the right one goes through
+# the node you got. Everything uses one login, except the hop to another node.
+
+# Tell the ssh options, the host and a command apart.
+all=("$@") opts=() plain=() host=
+while [ $# -gt 0 ]; do
+  case $1 in
+  -?*)
+    word=("$1")
+    flags=${1#-}
+    while [ -n "$flags" ]; do
+      flag=${flags:0:1} flags=${flags:1}
+      case $flag in [BbcDEeFIiJLlmOoPpQRSWw])
+        [ -n "$flags" ] || { shift; word+=("${1:-}"); }
+        break ;;
+      esac
+    done
+    opts+=("${word[@]}")
+    # The hop has its own way in, and ssh accepts only one.
+    [ "$flag" = J ] || plain+=("${word[@]}") ;;
+  *) [ -z "$host" ] || break; host=$1 ;;
+  esac
+  shift
+done
+
+pause() { printf '%s ' "$1"; read -r answer || exit; }
+if [ -z "$host" ] || [ $# -gt 0 ]; then
+  ssh "${all[@]}"
+  pause 'sublimate: exited; press Enter'
+  exit
+fi
+
+dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/sublimate-ssh.XXXXXX") || exit
+shared=$dir/s
+leave() { ssh -S "$shared" -O exit "$host" 2>/dev/null; rm -f "$dir/found" "$dir/reached" "$shared"; rmdir "$dir"; }
+trap leave EXIT
+trap exit HUP TERM
+alive=(-o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+
+# Lists the node you got, then the editors that showed a sign of life lately.
+look='echo "sublimate: $(hostname)"; cd .local/state/sublimate/sessions 2>/dev/null || exit 0; find . -type f -mmin -3 | while read -r f; do echo "sublimate: ${f#./} $(sed -n 2p "$f")"; done'
+
+# Goes back to editor $1 on node $2. Fails when that node can't be reached.
+back() {
+  # Sublimate may be installed for the user or for the system there.
+  local run="env SUBLIMATE_RESUME='$1' sh -c 'x=.local/bin/sublimate; [ -x \$x ] || x=sublimate; exec \$x'; exec \$SHELL -l" way
+  rm -f "$dir/reached"
+  if [ "$2" = "$here" ]; then
+    ssh -t -S "$shared" "${opts[@]}" "${alive[@]}" "$host" "$run"
+    result=$?
+    return 0
+  fi
+  way=$(printf '%q ' ssh -S "$shared" "${opts[@]}")
+  ssh -t -S none -o "ProxyCommand=${way//%/%%} -W %h:%p $(printf %q "$host")" -o "HostName=$2" \
+    -o ClearAllForwardings=yes -o PermitLocalCommand=yes -o "LocalCommand=touch '$dir/reached'" \
+    "${plain[@]}" "${alive[@]}" "$host" "$run"
+  result=$?
+  [ -f "$dir/reached" ]
+}
+
+again=
+while :; do
+  ssh -M -S "$shared" -o ControlPersist=60 "${opts[@]}" "${alive[@]}" "$host" "sh -c '$look'" </dev/null >"$dir/found"
+  if [ $? = 255 ]; then
+    pause "sublimate: $host: login failed; press Enter to retry"
+    continue
+  fi
+  here= result=
+  while read -r mark id state <&3; do
+    [ "$mark" = sublimate: ] || continue
+    # These names come from the other side, so accept only what they should be.
+    [[ $id =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(~[0-9]+~[0-9.]+)?$ ]] || continue
+    [ -n "$here" ] || { here=$id; continue; }
+    node=${id%%~*}
+    if [ "$state" = used ] && [ -z "$again" ]; then
+      pause "sublimate: $node: editor in use; attach? [y/N]"
+      case $answer in [yY]*) ;; *) continue ;; esac
+    else
+      pause "sublimate: $node: editor running; attach? [Y/n]"
+      case $answer in [nN]*) continue ;; esac
+    fi
+    back "$id" "$node" && break
+    result=
+    echo "sublimate: error: $node: unreachable from $here; staying on $here"
+  done 3<"$dir/found"
+  if [ -z "$result" ]; then
+    ssh -S "$shared" "${opts[@]}" "${alive[@]}" "$host"
+    result=$?
+  fi
+  [ "$result" = 255 ] || exit 0
+  # The editor may have left the terminal in its own state.
+  stty sane
+  printf '\033c'
+  pause "sublimate: $host: connection lost; press Enter to reconnect"
+  again=1
+done

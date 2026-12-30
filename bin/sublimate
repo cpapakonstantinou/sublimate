@@ -1,0 +1,166 @@
+#!/bin/bash
+# Opens files or folders in Sublimate.
+usage() {
+  cat <<'END'
+usage: sublimate [-t] [file ...]
+       sublimate --ssh [ssh-option ...] destination
+       sublimate --check | --version
+       sublimate --man [1 | 5]
+END
+}
+log() { echo "sublimate: $*" >&2; }
+lib=$(readlink -f -- "$0")
+self=$lib
+lib=${lib%/src/bin/sublimate}
+conf=$HOME/.config/sublimate
+mkdir -p "$HOME/.local/state/sublimate"
+export NVIM_LOG_FILE="$HOME/.local/state/sublimate/nvim.log"
+export NVIM_APPNAME=sublimate PATH="$lib/tools:$PATH"
+kitty=$lib/kitty/bin/kitty
+init=$lib/src/nvim/init.lua
+
+# Asks the terminal its name, and whether it passes on every shortcut.
+ask_terminal() {
+  SUBLIMATE_KEYS=0 term_name=
+  [ -t 0 ] && [ -t 1 ] || return 0
+  local old part reply=
+  old=$(stty -g) || return 0
+  stty -icanon -echo
+  printf '\033[>q\033[?u\033[c'
+  while IFS= read -r -t 2 -d c part; do
+    reply+=${part}c
+    [[ $reply =~ $'\033''['\?[0-9\;]*c$ ]] && break
+  done
+  stty "$old"
+  [[ $reply =~ $'\033''['\?[0-9]+u ]] && SUBLIMATE_KEYS=1
+  [[ $reply =~ '>|'([^$'\033']*) ]] && term_name=${BASH_REMATCH[1]}
+  # These bring the file icons along. Others need a "Nerd Font".
+  if [ -z "${SUBLIMATE_ICONS:-}" ]; then
+    case $term_name in *[kK]itty* | *[gG]hostty* | *[wW]ez[tT]erm*) SUBLIMATE_ICONS=1 ;; *) SUBLIMATE_ICONS=0 ;; esac
+  fi
+}
+
+mode=
+case ${1:-} in
+-h | --help) usage; exit ;;
+--version) echo "sublimate @VERSION@"; exit ;;
+--man)
+  page=$lib/src/man/sublimate.${2:-1}
+  [ -f "$page" ] || { usage >&2; exit 2; }
+  command -v man >/dev/null 2>&1 || { log "error: man: not found"; exit 1; }
+  exec man -l "$page" ;;
+--ssh)
+  shift
+  [ $# -gt 0 ] || { usage >&2; exit 2; }
+  [ -x "$kitty" ] || { log "error: --ssh: not available in a packed installation"; exit 1; }
+  exec "$kitty" --detach --class sublimate --config "$lib/src/kitty-ssh.conf" bash "$lib/src/libexec/connect" "$@" ;;
+--check) mode=check; shift ;;
+-t) mode=here; shift ;;
+--) ;;
+--*) log "error: unknown option: $1"; usage >&2; exit 2 ;;
+esac
+
+if [ -z "$mode" ]; then
+  mode=window
+  [ -x "$kitty" ] && [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || mode=here
+fi
+
+# The modules you want loaded, if this system has modules.
+if [ -f "$conf/user/modules.sh" ]; then
+  . "$lib/src/nvim/bin/module-init.sh"
+  . "$conf/user/modules.sh"
+fi
+
+if [ "$mode" = check ]; then
+  ask_terminal
+  . "$lib/src/libexec/check"
+  exit $result
+fi
+[ $# -gt 0 ] || set -- .
+if [ "$mode" = window ]; then
+  # Kitty brings the icon font along since 0.36. An older one from the system
+  # needs a "Nerd Font", or shows plain signs.
+  if [ -z "${SUBLIMATE_ICONS:-}" ]; then
+    SUBLIMATE_ICONS=1
+    if [ -L "$kitty" ] && [ "$(printf '%s\n' 0.36 "$("$kitty" --version | cut -d' ' -f2)" | sort -V | head -n 1)" != 0.36 ]; then
+      fc-list 2>/dev/null | grep -q 'Symbols Nerd Font Mono' || SUBLIMATE_ICONS=0
+    fi
+  fi
+  export SUBLIMATE_KEYS=1 SUBLIMATE_ICONS
+  exec "$kitty" --detach --class sublimate --config "$lib/src/kitty.conf" --directory "$PWD" "$lib/nvim/bin/nvim" -u "$init" "$@"
+fi
+ask_terminal
+export SUBLIMATE_KEYS SUBLIMATE_ICONS
+
+# An editor whose connection dropped is still running. Offer to go back to it.
+# SUBLIMATE_RESUME names one that you already said yes to.
+nvim=$lib/nvim/bin/nvim
+resume=${SUBLIMATE_RESUME:-}
+unset SUBLIMATE_RESUME
+if [ -t 0 ] && [ -t 1 ]; then
+  me=$(hostname)
+  files=()
+  for a in "$@"; do [ -d "$a" ] || files+=("$(realpath -- "$a")"); done
+  others=()
+  ask() { timeout 5 "$nvim" --headless --server "$address" --remote-expr "$1" </dev/null 2>/dev/null; }
+  for f in "$HOME/.local/state/sublimate/sessions/"*; do
+    [ -f "$f" ] || continue
+    id=$(basename "$f")
+    [ -z "$resume" ] || [ "$id" = "$resume" ] || continue
+    if [ "${id%%~*}" != "$me" ]; then
+      # Another login node with the same home folder. A running editor touches
+      # its file every minute.
+      if [ -n "$(find "$f" -mmin -3 2>/dev/null)" ]; then others+=("$id")
+      elif [ -n "$(find "$f" -mtime +1 2>/dev/null)" ]; then rm -f "$f"; fi
+      continue
+    fi
+    address=$(head -n 1 "$f")
+    if [ ! -S "$address" ] || ! info=$(ask 'v:lua.require("sublimate.session").info()'); then
+      kill -0 "$(basename "$address")" 2>/dev/null || rm -f "$f"
+      continue
+    fi
+    if [ -z "$info" ]; then
+      [ -z "$resume" ] || { log "error: editor is in use"; exit 1; }
+      continue
+    fi
+    if [ -z "$resume" ]; then
+      printf 'sublimate: %s: editor running (%s); attach? [Y/n] ' "$me" "$info"
+      read -r answer
+      case $answer in [nN]*) continue ;; esac
+    fi
+    list=
+    for a in "${files[@]}"; do list+=$a$'\n'; done
+    list=${list//\'/\'\'}
+    ask "v:lua.require('sublimate.session').prepare('$SUBLIMATE_KEYS', '$list')" >/dev/null
+    exec "$nvim" --server "$address" --remote-ui
+  done
+  if [ -n "$resume" ]; then
+    log "error: editor has exited"
+    exit 1
+  fi
+  for id in "${others[@]}"; do
+    node=${id%%~*}
+    if [ "$(sed -n 2p "$HOME/.local/state/sublimate/sessions/$id" 2>/dev/null)" = used ]; then
+      printf 'sublimate: %s: editor in use; attach? [y/N] ' "$node"
+      read -r answer
+      case $answer in [yY]*) ;; *) continue ;; esac
+    else
+      printf 'sublimate: %s: editor running; attach? [Y/n] ' "$node"
+      read -r answer
+      case $answer in [nN]*) continue ;; esac
+    fi
+    reached=$(mktemp)
+    rm -f "$reached"
+    ssh -t -o ConnectTimeout=8 -o PermitLocalCommand=yes -o LocalCommand="touch $reached" "$node" \
+      "$(printf '%q ' env "SUBLIMATE_RESUME=$id" "$self" "${files[@]}")"
+    result=$?
+    if [ -f "$reached" ]; then rm -f "$reached"; exit $result; fi
+    log "error: $node: unreachable from $me"
+    log "to attach, run on your machine: sublimate --ssh HOST"
+    log "or: ssh -t -J $(id -un)@$(hostname -f 2>/dev/null || hostname) $(id -un)@$node .local/bin/sublimate"
+    printf 'sublimate: start a new editor on %s? [Y/n] ' "$me"
+    read -r answer
+    case $answer in [nN]*) exit 1 ;; esac
+  done
+fi
+exec "$nvim" -u "$init" "$@"

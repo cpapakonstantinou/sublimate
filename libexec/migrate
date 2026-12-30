@@ -1,0 +1,28 @@
+#!/bin/sh
+# migrate PREFIX: tidies up after versions from before 2026-12-30, at the end of
+# "make install". They had the programs in $old, the plugins in $old_site and
+# the files of the editor in $conf, next to your own. Only your own are kept.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$here/libexec/versions"
+conf=$HOME/.config/sublimate
+old=$HOME/.local/share/sublimate-app
+old_site=$HOME/.local/share/sublimate/site
+if [ "$1" != "$HOME/.local" ]; then
+  if [ -d "$HOME/.local/lib/sublimate" ] || [ -d "$old" ]; then
+    log "warning: another copy is in $HOME/.local"
+  fi
+  exit
+fi
+if [ -f "$conf/init.lua" ] && [ -d "$conf/lua/sublimate" ]; then
+  kept=$conf.backup-$(date +%Y%m%d-%H%M%S)
+  mv "$conf" "$kept"
+  mkdir "$conf"
+  [ ! -d "$kept/user" ] || cp -R "$kept/user" "$conf/"
+  if diff -r -x user -x nvim-pack-lock.json "$old/src/nvim" "$kept" >/dev/null 2>&1; then
+    rm -rf "${kept:?}"
+  else
+    log "warning: shipped files were modified; saved in $kept"
+  fi
+fi
+rm -rf "${HOME:?}/.local/share/sublimate-app" "${HOME:?}/.local/share/sublimate/site"

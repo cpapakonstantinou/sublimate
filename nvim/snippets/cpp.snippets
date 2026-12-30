@@ -1,0 +1,41 @@
+# C++. Everything in c.snippets works here too.
+snippet cl  Class
+	class ${1:Name} {
+	public:
+		$1($2);
+		~$1();
+
+	private:
+		$0
+	};
+snippet st  Struct
+	struct ${1:Name} {
+		$0
+	};
+snippet fore  Range loop
+	for (const auto& ${1:item} : ${2:items}) {
+		$0
+	}
+snippet tpl  Template
+	template <typename ${1:T}>
+	$0
+snippet ns  Namespace
+	namespace ${1:name} {
+
+	$0
+
+	}  // namespace $1
+snippet lam  Lambda
+	[${1:&}](${2:auto x}) { ${3:return x;} }$0
+snippet uptr  Unique pointer
+	auto ${1:ptr} = std::make_unique<${2:Type}>($3);$0
+snippet sptr  Shared pointer
+	auto ${1:ptr} = std::make_shared<${2:Type}>($3);$0
+snippet cout  Print a line
+	std::cout << ${1:value} << '\n';$0
+snippet try  Try and catch
+	try {
+		$1
+	} catch (const std::exception& ${2:e}) {
+		$0
+	}

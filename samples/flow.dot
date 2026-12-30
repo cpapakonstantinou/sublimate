@@ -1,0 +1,7 @@
+digraph fabrication {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+  "silicon wafer" -> "thermal oxide" -> "nitride film" -> "etched core" -> "oxide cladding" -> chip;
+  mask -> resist [style=dashed, label="lithography"];
+  resist -> "etched core" [style=dashed];
+}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260" font-family="sans-serif" font-size="18" fill="#333">
+  <!-- To scale: the TE0 ray meets the surface at asin(1.8836 / 1.996) = 70.7 degrees. -->
+  <rect width="640" height="260" fill="#dcebf7"/>
+  <rect y="90" width="640" height="80" fill="#8fbfe0"/>
+  <path d="M320 170 V96" stroke="#333" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <path d="M0 122.3 L92 90 L320 170 L548 90 L626 117.4" fill="none" stroke="#f92672" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M640 122.3 L623.9 125 L628.6 111.4 Z" fill="#f92672"/>
+  <path d="M320 140 A30 30 0 0 1 348.3 160.1" fill="none" stroke="#333" stroke-width="1.5"/>
+  <text x="342" y="138">70.7°</text>
+  <text x="16" y="40">silica, n = 1.444</text>
+  <text x="16" y="160">silicon nitride, n = 1.996</text>
+</svg>

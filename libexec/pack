@@ -1,0 +1,31 @@
+#!/bin/sh
+# pack LIB FILE: packs a built LIB and this folder into one file. Used by
+# "make pack", see mk/pack.mk.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+lib=$1 out=$2
+. "$here/libexec/versions"
+[ -f "$lib/site/queries/latex/highlights.scm" ] || die "plugins are incomplete; run make clean, then make pack"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+keep=1 # the next pack does not need the downloads again
+top=$tmp/sublimate-cluster
+packed=$top/packed
+mkdir -p "$packed/sublimate/tools" "$packed/sublimate/nvim" "$top/libexec"
+for f in Makefile README.md kitty.conf kitty-look.conf kitty-ssh.conf bin clusters man samples nvim; do cp -R "$here/$f" "$top/"; done
+rm -rf "$top/nvim/user" "$top/nvim/nvim-pack-lock.json"
+for f in check connect migrate place versions; do cp "$here/libexec/$f" "$top/libexec/"; done
+echo 'PREFIX = $(HOME)/.local' >"$top/config.mk"
+uname -m >"$packed/machine"
+lookup neovim-portable
+fetch "$tmp/nvim.tgz"
+tar xzf "$tmp/nvim.tgz" -C "$packed/sublimate/nvim" --strip-components 1
+lookup ripgrep
+fetch "$tmp/rg.tgz"
+tar xzf "$tmp/rg.tgz" -C "$tmp"
+cp "$tmp"/ripgrep-*/rg "$packed/sublimate/tools/rg"
+log "packing plugins and parsers"
+# -h turns links into files.
+tar chf - -C "$lib" --exclude=.git --exclude='./site/pack/core/opt/*/tests' ./site | tar xf - -C "$packed/sublimate"
+tar czf "$out" -C "$tmp" sublimate-cluster
+log "wrote $out ($(du -h "$out" | cut -f1))"

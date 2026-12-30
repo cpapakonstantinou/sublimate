@@ -1,0 +1,6 @@
+material,index at 1550 nm,critical angle to air (deg),notes
+Silica,1.444,43.8,"cladding, low loss"
+Sapphire,1.746,34.9,"birefringent, ordinary index"
+Silicon nitride,1.996,30.1,transparent in the visible
+Lithium niobate,2.211,26.9,"birefringent, ordinary index"
+Silicon,3.478,16.7,absorbs below about 1100 nm

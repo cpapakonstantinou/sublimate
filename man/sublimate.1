@@ -1,0 +1,348 @@
+.TH SUBLIMATE 1 2026-12-30 Sublimate "User Commands"
+.SH NAME
+sublimate \- text editor with Sublime Text conventions, based on Neovim
+.SH SYNOPSIS
+.nf
+\fBsublimate\fR [\fB\-t\fR] [\fIfile\fR ...]
+\fBsublimate \-\-ssh\fR [\fIssh-option\fR ...] \fIdestination\fR [\fIcommand\fR]
+\fBsublimate \-\-check\fR
+\fBsublimate \-\-version\fR
+\fBsublimate \-\-man\fR [\fB1\fR | \fB5\fR]
+\fBsublimate \-\-help\fR
+.fi
+.SH DESCRIPTION
+.B sublimate
+opens each
+.I file
+in a tab.
+If the first argument is a directory, it becomes the working directory and
+the file tree is shown.
+The default is the current directory.
+.PP
+With a display, the editor opens in its own
+.BR kitty (1)
+window and
+.B sublimate
+returns at once.
+Without one, or in an SSH session, it runs in the current terminal.
+.PP
+Shortcuts, settings, snippets and modules are described in
+.BR sublimate (5).
+.SH OPTIONS
+.TP
+.B \-t
+Run in the current terminal.
+.TP
+.BR \-\-ssh " [\fIssh-option\fR ...] \fIdestination\fR [\fIcommand\fR]"
+Open a window logged in to
+.IR destination .
+Arguments are those of
+.BR ssh (1).
+See
+.BR "REMOTE USE" .
+.TP
+.B \-\-check
+Report the state of the installation, the terminal and optional programs.
+See
+.BR DIAGNOSTICS .
+.TP
+.B \-\-version
+Print the version of Sublimate.
+.TP
+.BR \-\-man " [\fB1\fR | \fB5\fR]"
+Show a manual page without searching
+.BR MANPATH .
+.TP
+.BR \-h ", " \-\-help
+Print a usage summary.
+.PP
+Options that start with a single \- and arguments that start with + are passed
+to
+.BR nvim (1).
+.SH PREVIEWS
+Ctrl+Shift+B toggles the preview of the current file.
+Previews are updated on save.
+.TP
+LaTeX
+Compiled to PDF, shown beside the source.
+Equations are also drawn in place.
+"View: Export Preview as PDF" writes the PDF next to the source.
+.TP
+Markdown
+Formatted in place. The preview shows source and result side by side.
+.TP
+CSV
+Aligned, coloured columns. The preview key switches to plain text.
+.TP
+SVG
+Drawn beside the source.
+.TP
+gnuplot, Graphviz, PlantUML
+The script is executed and its output drawn beside the source.
+Execution stops after 60 seconds.
+.TP
+PDF, images
+Shown when opened.
+.PP
+Keys in a preview: arrows scroll, + and \- zoom, 0 fits the page, PgUp and
+PgDn change the page, Esc closes.
+.SH FOLDING
+Ctrl+Shift+[ folds the block around the cursor, Ctrl+Shift+] unfolds it.
+Pressing Ctrl+Shift+[ again folds the next larger block.
+The arrows beside the line numbers do the same with the mouse.
+"View: Fold All" and "View: Unfold All" apply to the whole file.
+.PP
+Blocks follow the syntax, for example functions, LaTeX sections and
+environments, or Markdown headings.
+Where the language has no fold rules they follow the indentation.
+The cursor rests at the start of a folded line; typing or moving sideways there
+unfolds it, as do Find and Goto when they lead inside.
+Files open unfolded.
+.SH UNSAVED EDITS
+Quitting does not ask to save.
+Unsaved edits, including untitled buffers, are stored continuously and
+restored at the next start, also after a crash.
+If the file has changed on disk since, the edits are restored in an untitled
+tab.
+Files over 20 MB are not stored; quitting asks about them.
+Closing a tab asks.
+.SH REMOTE USE
+Pictures and Ctrl+Shift shortcuts need a terminal that supports them, such as
+.BR kitty (1)
+or Ghostty.
+.B sublimate \-\-ssh
+provides one.
+Where shortcuts may be missing, the status bar shows "F1 Commands".
+.PP
+The editor keeps running when the connection drops or the window is closed.
+.B sublimate \-\-ssh
+.I destination
+finds it and offers to attach, also when it runs on another login node that
+shares the home directory.
+The other node is reached through
+.IR destination .
+.B sublimate
+run on a login node offers the same if
+.BR ssh (1)
+between the nodes is permitted.
+"File: Disconnect and Keep Running" detaches on purpose.
+A detached editor exits after 24 hours; unsaved edits are kept.
+.PP
+Ctrl+C in the editor copies to the local clipboard.
+Ctrl+V pastes text copied in the editor, Ctrl+Shift+V pastes the local
+clipboard.
+At the shell prompt, select with the mouse and copy with Ctrl+Shift+C.
+Shift+drag selects terminal text inside the editor.
+.SH CLUSTERS
+.B make pack
+writes an offline package of the build.
+It installs without root, compiler or network access and needs
+.BR make (1),
+glibc 2.17 or newer and about 85 MB.
+.PP
+.nf
+\fBmake pack\fR
+\fBscp build/sublimate\-cluster.tar.gz \fIuser@cluster\fB:\fR
+\fBssh \fIuser@cluster\fR
+\fBtar xzf sublimate\-cluster.tar.gz\fR
+\fBmake \-C sublimate\-cluster install\fR
+\fB~/.local/bin/sublimate \-\-check\fR
+.fi
+.PP
+The default prefix of a package is
+.IR ~/.local .
+Installing a newer package replaces the program and keeps the settings.
+The unpacked folder is needed only for
+.BR "make uninstall" .
+.PP
+Module lists for GWDG and Jean Zay are included as examples.
+To load one at each start:
+.PP
+.nf
+\fBmkdir \-p ~/.config/sublimate/user\fR
+\fBcp ~/.local/lib/sublimate/src/clusters/gwdg.sh ~/.config/sublimate/user/modules.sh\fR
+.fi
+.PP
+A package contains no settings.
+To copy them, without the modules, which belong to one system:
+.PP
+.nf
+\fBssh \fIuser@cluster\fB mkdir \-p .config/sublimate\fR
+\fBrsync \-a \-\-exclude=modules.sh ~/.config/sublimate/user \fIuser@cluster\fB:.config/sublimate/\fR
+.fi
+.SH INSTALLATION
+.nf
+\fB./configure\fR [\fB\-\-prefix=\fIdir\fR] [\fB\-\-with\-system\-kitty\fR[\fB=\fIfile\fR]] [\fB\-\-with\-system\-nvim\fR[\fB=\fIfile\fR]]
+\fBmake\fR
+\fBmake install\fR
+.fi
+.PP
+These are run in the source folder.
+.B configure
+is optional.
+The default prefix is
+.IR /usr/local ,
+which needs root for
+.BR "make install" ;
+.B \-\-prefix=$HOME/.local
+installs for one user.
+.TP
+.BR \-\-with\-system\-kitty ", " \-\-with\-system\-nvim
+Use the installed kitty, 0.28.1 or newer, or Neovim, 0.13.0 or newer, instead
+of a private copy.
+With kitty older than 0.36, file icons need a Nerd Font.
+.TP
+.B make
+Download the programs and plugins that are missing or in another version, and
+build in
+.IR build/ .
+.TP
+.B make check
+Test the build.
+.TP
+.B make install
+Install or upgrade.
+.B PREFIX
+and
+.B DESTDIR
+are honoured.
+.TP
+.B make uninstall
+Remove the program.
+Files in home directories are kept.
+To remove them as well, delete
+.IR ~/.config/sublimate ,
+.IR ~/.local/state/sublimate ,
+.I ~/.local/share/sublimate
+and
+.IR ~/.cache/sublimate .
+.TP
+.B make versions
+List the programs and plugins, and what is newer.
+.TP
+.BR "make update" " [\fBNAME=\(dq\fIname\fR[\fB=\fIversion\fR] ...\fB\(dq\fR]"
+Move the named programs and plugins to
+.IR version ,
+by default the newest.
+Without
+.BR NAME ,
+update all.
+The name
+.B plugins
+stands for all plugins.
+A plugin version is a full commit hash.
+Changes are listed and confirmed first, then written to
+.I nvim/versions
+and built.
+If the result fails its test, both are restored.
+.B make install
+puts it to use.
+To go back, restore
+.I nvim/versions
+and run
+.B make
+again.
+.TP
+.B make deb
+Write a Debian package to
+.IR build/ .
+It runs on systems with at least the C library of the build machine.
+.B MAINTAINER="\fIname\fB <\fIaddress\fB>"
+sets the maintainer.
+.TP
+.B make pack
+Write an offline package to
+.IR build/ .
+See
+.BR CLUSTERS .
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Failure. For
+.BR \-\-check :
+the editor or a parser does not load.
+.TP
+.B 2
+Usage error.
+.SH ENVIRONMENT
+.TP
+.BR DISPLAY ", " WAYLAND_DISPLAY
+If neither is set, run in the current terminal.
+.TP
+.BR SSH_CONNECTION ", " SSH_TTY
+If either is set, run in the current terminal.
+.TP
+.B SUBLIMATE_ICONS
+Set to 1 or 0 to use or avoid icon glyphs in the current terminal.
+.SH FILES
+.TP
+.I ~/.config/sublimate/user/
+User configuration, see
+.BR sublimate (5).
+Kept on upgrade.
+.TP
+.IR prefix /lib/sublimate/
+The program: Neovim, kitty, plugins, parsers and, in
+.IR src/ ,
+the configuration of the editor.
+Replaced on upgrade.
+.TP
+.I ~/.local/state/sublimate/
+Undo history, unsaved edits
+.RI ( unsaved/ ),
+running remote editors
+.RI ( sessions/ ).
+.TP
+.I ~/.cache/sublimate/
+Downloads and rendered pictures.
+.SH DIAGNOSTICS
+Messages are written to standard error as
+.RI "\(dqsublimate: " message \(dq,
+with the prefix
+.B error:
+or
+.B warning:
+where it applies.
+.PP
+.B \-\-check
+prints one line per item: name, status, detail.
+.TP
+.BR host ", " os ", " size
+Host name and machine, system and C library, disk space used.
+.TP
+.BR neovim ", " parsers
+The editor and its syntax parsers.
+.B failed
+makes the exit status 1.
+.TP
+.BR terminal ", " keys ", " graphics ", " tmux
+What the current terminal supports.
+.TP
+.BR modules ", " modules.sh
+Loaded environment modules, and the file that loads them.
+.TP
+.BR rg ", " latex ", " pdf ", " image ", " svg ", " gnuplot ", " graphviz ", " plantuml
+Optional programs. For
+.BR missing ,
+the detail names what is lost.
+.SH EXAMPLES
+.TP
+Open a directory:
+.B sublimate thesis/
+.TP
+Work on a cluster:
+.B sublimate \-\-ssh user@cluster
+.TP
+Update kitty and all plugins:
+.B make update NAME="kitty plugins"
+.TP
+Use a given version:
+.B make update NAME=kitty=0.50.0
+.SH SEE ALSO
+.BR sublimate (5),
+.BR nvim (1),
+.BR kitty (1),
+.BR ssh (1)

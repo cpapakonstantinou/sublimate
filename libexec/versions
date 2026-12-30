@@ -1,0 +1,42 @@
+# Read by the other scripts, for messages and the list of versions. Needs $here,
+# the source folder.
+
+log() { printf 'sublimate: %s\n' "$*" >&2; }
+die() { log "error: $*"; exit 1; }
+
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
+
+# lookup NAME [MACHINE] sets version, sha and url.
+versions=$here/nvim/versions
+lookup() {
+  read -r version sha url <<EOT
+$(awk -v n="$1" -v m="${2:-$(uname -m)}" '$1 == n && $2 == m { print $3, $4, $5 }' "$versions")
+EOT
+}
+
+# True while a window of Sublimate runs from FOLDER, also with the system's Neovim.
+editor_open() {
+  if printf '%s\n' "$1/src/nvim/init.lua" | grep -qsF -f - /proc/[0-9]*/cmdline; then return 0; fi
+  for _e in /proc/[0-9]*/exe; do
+    case $(readlink "$_e" 2>/dev/null || true) in "$1"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+address() { printf '%s\n' "$url" | sed "s/%/$version/g"; }
+
+# fetch FILE downloads what lookup found, and checks it.
+downloads=$HOME/.cache/sublimate/downloads
+fetch() {
+  _from=$(address)
+  if [ -f "$downloads/$sha" ] && echo "$sha  $downloads/$sha" | sha256sum -c - >/dev/null 2>&1; then
+    cp "$downloads/$sha" "$1"
+    [ -n "${keep:-}" ] || rm -f "$downloads/$sha"
+    return
+  fi
+  log "$(basename "$_from"): downloading $version"
+  if [ -t 2 ]; then _bar=--progress-bar; else _bar=-sS; fi
+  curl -fL "$_bar" -o "$1" "$_from" || die "download failed: $_from"
+  echo "$sha  $1" | sha256sum -c - >/dev/null 2>&1 || die "checksum mismatch: $_from"
+  [ -z "${keep:-}" ] || { mkdir -p "$downloads" && cp "$1" "$downloads/$sha"; }
+}

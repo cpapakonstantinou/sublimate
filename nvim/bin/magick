@@ -1,0 +1,26 @@
+#!/bin/sh
+# Used only inside Sublimate. Many Linux distributions block PDF reading in
+# ImageMagick, which would stop equations from rendering. This turns the PDF
+# into a PNG with pdftocairo and hands everything else to the real ImageMagick.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$here" | paste -sd: -)
+export PATH
+tmp=
+i=0
+n=$#
+while [ "$i" -lt "$n" ]; do
+  a=$1; shift; i=$((i + 1))
+  case $a in
+  *.pdf\[*\])
+    f=${a%\[*}
+    p=${a##*\[}; p=$((${p%\]} + 1))
+    tmp=$(mktemp -d) || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    pdftocairo -png -transp -r 192 -f "$p" -l "$p" -singlefile "$f" "$tmp/p" || exit 1
+    a=$tmp/p.png ;;
+  esac
+  set -- "$@" "$a"
+done
+if command -v magick >/dev/null 2>&1; then magick "$@"
+elif [ "$1" = identify ]; then shift; identify "$@"
+else convert "$@"; fi

@@ -1,0 +1,99 @@
+#!/bin/sh
+# build LIB [neovim | kitty | tree-sitter | plugins] ...
+# Puts programs and plugins into the folder LIB, which has to be called
+# "sublimate". Downloads what is missing, damaged or another version, and keeps
+# the rest. The result works from any place. Used by the Makefile.
+# With SYSTEM_KITTY=FILE or SYSTEM_NVIM=FILE it links to these programs instead.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+lib=$1; shift
+. "$here/libexec/versions"
+[ "$(basename "$lib")" = sublimate ] || die "$lib: name must be sublimate"
+case $lib in /*) ;; *) lib=$PWD/$lib ;; esac
+[ $# -gt 0 ] || set -- neovim kitty tree-sitter plugins
+case $(uname -m) in x86_64 | aarch64) ;; *) die "$(uname -m): unsupported machine" ;; esac
+mkdir -p "$lib/tools"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Asks the installed program itself, so a damaged one is replaced too.
+present() { # program "first words of its version line" "name version"
+  [ ! -L "$1" ] || return 1
+  case "$("$1" --version 2>/dev/null | head -n 1) " in "$2 "*) log "$3: up to date" ;; *) return 1 ;; esac
+}
+runs() { "$1" --version >/dev/null 2>"$tmp/error" || die "$1: does not run: $(head -n 1 "$tmp/error")"; }
+
+# Unpacked beside the old one first, so stopping halfway leaves nothing broken.
+neovim() {
+  if [ -n "${SYSTEM_NVIM:-}" ]; then
+    log "neovim: using $SYSTEM_NVIM"
+    rm -rf "${lib:?}/nvim"
+    mkdir -p "$lib/nvim/bin"
+    ln -s "$SYSTEM_NVIM" "$lib/nvim/bin/nvim"
+    return
+  fi
+  lookup neovim
+  ! present "$lib/nvim/bin/nvim" "NVIM v$version" "neovim $version" || return 0
+  fetch "$tmp/neovim"
+  rm -rf "${lib:?}/nvim.new"
+  mkdir "$lib/nvim.new"
+  tar xzf "$tmp/neovim" -C "$lib/nvim.new" --strip-components 1
+  runs "$lib/nvim.new/bin/nvim"
+  rm -rf "${lib:?}/nvim"
+  mv "$lib/nvim.new" "$lib/nvim"
+}
+kitty() {
+  if [ -n "${SYSTEM_KITTY:-}" ]; then
+    log "kitty: using $SYSTEM_KITTY"
+    rm -rf "${lib:?}/kitty"
+    mkdir -p "$lib/kitty/bin"
+    ln -s "$SYSTEM_KITTY" "$lib/kitty/bin/kitty"
+    return
+  fi
+  lookup kitty
+  ! present "$lib/kitty/bin/kitty" "kitty $version" "kitty $version" || return 0
+  fetch "$tmp/kitty"
+  rm -rf "${lib:?}/kitty.new"
+  mkdir "$lib/kitty.new"
+  tar xJf "$tmp/kitty" -C "$lib/kitty.new"
+  runs "$lib/kitty.new/bin/kitty"
+  rm -rf "${lib:?}/kitty"
+  mv "$lib/kitty.new" "$lib/kitty"
+}
+tree_sitter() {
+  lookup tree-sitter
+  ! present "$lib/tools/tree-sitter" "tree-sitter $version" "tree-sitter $version" || return 0
+  fetch "$tmp/ts.gz"
+  gunzip "$tmp/ts.gz"
+  chmod +x "$tmp/ts"
+  runs "$tmp/ts"
+  mv -f "$tmp/ts" "$lib/tools/tree-sitter"
+}
+
+# Neovim with its folders pointed at LIB and at temporary ones.
+in_build() {
+  mkdir -p "$tmp/config/sublimate"
+  SUBLIMATE_BUILD=$lib NVIM_APPNAME=sublimate XDG_DATA_HOME=$(dirname "$lib") \
+    XDG_CONFIG_HOME=$tmp/config XDG_STATE_HOME=$tmp/state XDG_CACHE_HOME=$tmp/cache PATH="$lib/tools:$PATH" \
+    "$lib/nvim/bin/nvim" --headless -u "$here/nvim/init.lua" "$@"
+}
+plugins() {
+  log "installing plugins and parsers"
+  if ! in_build "+lua require('sublimate.plugins').install()" +qa >"$lib/build.log" 2>&1 || [ ! -e "$lib/site/parser/latex.so" ]; then
+    die "plugin installation failed; see $lib/build.log"
+  fi
+  # Links inside the folder, so that it can be moved.
+  for q in "$lib"/site/queries/*; do
+    ln -sfn "../pack/core/opt/nvim-treesitter/runtime/queries/$(basename "$q")" "$q"
+  done
+  said=$(in_build "+lua require('sublimate.plugins').test()" +qa 2>&1) && [ -z "$said" ] ||
+    die "plugin test failed: $(printf '%s\n' "$said" | head -n 5)"
+}
+
+for part in "$@"; do
+  case $part in
+  neovim | kitty | plugins) $part ;;
+  tree-sitter) tree_sitter ;;
+  *) die "$part: unknown component" ;;
+  esac
+done

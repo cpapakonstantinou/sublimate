@@ -1,0 +1,137 @@
+#!/bin/sh
+# update --list             lists programs and plugins, and what is newer
+# update TREE [NAME[=VERSION] ...]
+# Writes other versions and their checksums into nvim/versions and builds them
+# in TREE, by default the newest of everything. If the result does not start,
+# both go back. Used by "make versions" and "make update".
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$here/libexec/versions"
+
+all=$(awk '!/^#/ && NF && $1 != "neovim-portable" && !seen[$1]++ { print $1 }' "$versions")
+plugins=$(awk '!/^#/ && $2 == "plugin" { print $1 }' "$versions")
+is_plugin() { printf '%s\n' "$plugins" | grep -qxF -- "$1"; }
+find_it() { if is_plugin "$1"; then lookup "$1" plugin; else lookup "$1"; fi; }
+repo() { printf '%s\n' "$url" | cut -d/ -f1-5; }
+short() { printf '%.10s' "$1"; }
+newest() {
+  if is_plugin "$1"; then git ls-remote "$(repo)" HEAD | cut -f1
+  else git ls-remote --tags --refs "$(repo)" | sed -n 's|.*refs/tags/v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' | sort -V | tail -n 1; fi
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Asks for all of them at the same time.
+ask_newest() {
+  for n in "$@"; do (find_it "$n"; newest "$n" >"$tmp/$n.newest" 2>/dev/null || true) & done
+  wait
+}
+
+if [ "$1" = --list ]; then
+  ask_newest $all
+  printf '%-20s %-10s %-10s %s\n' NAME USED NEWEST STATE
+  for n in $all; do
+    find_it "$n"
+    new=$(cat "$tmp/$n.newest")
+    if [ -z "$new" ]; then state=unknown; elif [ "$new" = "$version" ]; then state=current; else state=outdated; fi
+    printf '%-20s %-10s %-10s %s\n' "$n" "$(short "$version")" "$(short "${new:--}")" "$state"
+  done
+  exit
+fi
+
+tree=$1; shift
+names=
+for a in "$@"; do
+  n=${a%%=*}
+  if [ "$n" = plugins ]; then names="$names $plugins"
+  elif printf '%s\n' "$all" | grep -qxF -- "$n"; then names="$names $a"
+  else log "error: $n: unknown name"; log "names: plugins" $all; exit 2; fi
+done
+[ -n "$names" ] || names=$all
+
+# What would change.
+want=
+for a in $names; do case $a in *=*) ;; *) want="$want $a" ;; esac; done
+ask_newest $want
+changes=
+for a in $names; do
+  n=${a%%=*}
+  find_it "$n"
+  case $a in
+  *=*) to=${a#*=} to=${to#v} ;;
+  *)
+    to=$(cat "$tmp/$n.newest")
+    [ -n "$to" ] || { log "warning: $n: newest version unknown, skipped"; continue; } ;;
+  esac
+  case $to in "" | *[!0-9a-z.]*) log "error: $n: invalid version: $to"; exit 2 ;; esac
+  [ "$to" != "$version" ] || continue
+  if is_plugin "$n"; then
+    [ ${#to} -eq 40 ] || { log "error: $n: full 40-character commit required"; exit 2; }
+    see="$(repo)/compare/$(short "$version")...$(short "$to")"
+  else see="$(repo)/releases"; fi
+  log "$n: $(short "$version") -> $(short "$to") $see"
+  changes="$changes $n=$to"
+done
+[ -n "$changes" ] || { log "up to date"; exit; }
+if [ -t 0 ]; then
+  printf 'sublimate: proceed? [Y/n] '
+  read -r answer
+  case $answer in [nN]*) exit ;; esac
+fi
+
+# The new list is written beside the old one until it is complete.
+cp "$versions" "$tmp/versions"
+record() { # name machine version checksum
+  awk -v n="$1" -v m="$2" -v v="$3" -v s="$4" '$1 == n && $2 == m { $3 = v; $4 = s } { print }' "$tmp/versions" >"$tmp/next"
+  mv "$tmp/next" "$tmp/versions"
+}
+# Records one version of a program, for both kinds of processor if it exists.
+choose_program() { # name version
+  for m in x86_64 aarch64; do
+    lookup "$1" "$m"
+    version=$2
+    from=$(address)
+    if ! curl -fsL -o "$tmp/file" "$from"; then
+      # Not every version is made for both. Only yours has to be there.
+      if [ "$m" != "$(uname -m)" ]; then log "warning: $1 $2: not available for $m"; continue; fi
+      log "error: $1 $2: download failed: $from"
+      return 1
+    fi
+    sum=$(sha256sum "$tmp/file" | cut -d' ' -f1)
+    record "$1" "$m" "$2" "$sum"
+    # Saves the build from downloading it again.
+    [ "$m" != "$(uname -m)" ] || { mkdir -p "$downloads" && mv "$tmp/file" "$downloads/$sum"; }
+  done
+}
+for a in $changes; do
+  n=${a%%=*} to=${a#*=}
+  if is_plugin "$n"; then record "$n" plugin "$to" -
+  else
+    log "$n $to: recording checksum"
+    choose_program "$n" "$to" || exit 1
+    if [ "$n" = neovim ]; then
+      choose_program neovim-portable "$to" || log "warning: neovim-portable: unchanged; packs keep the version before"
+    fi
+  fi
+done
+
+before=$(dirname "$tree")/before
+rm -rf "${before:?}"
+[ ! -d "$tree" ] || cp -a "$tree" "$before"
+cp -p "$versions" "$tmp/versions.before"
+cat "$tmp/versions" >"$versions"
+undo() {
+  trap - EXIT INT TERM
+  log "error: update failed; restoring previous versions"
+  cat "$tmp/versions.before" >"$versions"
+  rm -rf "${tree:?}"
+  [ ! -d "$before" ] || mv "$before" "$tree"
+  rm -rf "$tmp"
+  "${MAKE:-make}" -C "$here" --no-print-directory build && log "previous versions restored"
+  exit 1
+}
+trap undo INT TERM
+"${MAKE:-make}" -C "$here" --no-print-directory build || undo
+rm -rf "${before:?}"
+log "updated nvim/versions; run make install to use it"

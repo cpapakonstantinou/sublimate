@@ -1,0 +1,15 @@
+@startuml
+' Measures the transmission of a waveguide
+actor Operator
+participant "Computer" as PC
+participant "Tunable laser" as Laser
+participant "Power meter" as Meter
+Operator -> PC: start sweep
+loop 1500 nm to 1600 nm
+  PC -> Laser: set wavelength
+  Laser --> PC: ready
+  PC -> Meter: read power
+  Meter --> PC: transmitted power
+end
+PC --> Operator: spectrum
+@enduml

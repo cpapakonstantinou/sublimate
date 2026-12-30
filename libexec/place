@@ -1,0 +1,71 @@
+#!/bin/sh
+# place install LIB PREFIX [DESTDIR]    installs a built LIB, see libexec/build
+# place uninstall PREFIX [DESTDIR]
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$here/libexec/versions"
+action=$1; shift
+[ "$action" = uninstall ] || { lib=$1; shift; }
+case $1 in /*) ;; *) die "PREFIX must be an absolute path: $1" ;; esac
+prefix=$1
+root=${2:-}$prefix
+to=$root/lib/sublimate
+remove_around() {
+  rm -f "${root:?}/bin/sublimate" "${root:?}/share/applications/sublimate.desktop" \
+    "${root:?}/share/man/man1/sublimate.1" "${root:?}/share/man/man5/sublimate.5"
+}
+# Replacing the program under an open window could break it mid-edit. The second
+# folder is where it was before 2026-12-30.
+! editor_open "$to" && ! editor_open "${HOME:-}/.local/share/sublimate-app" || die "editor is running; close it first"
+
+if [ "$action" = uninstall ]; then
+  remove_around
+  rm -rf "${root:?}/lib/sublimate"
+  log "removed $to"
+  exit
+fi
+
+# Complete the new copy before removing the old one. It gets what runs the
+# editor, without the build tools. Any user may read it.
+[ -x "$lib/nvim/bin/nvim" ] || die "$lib: not built"
+new=$to.new
+rm -rf "${root:?}/lib/sublimate.new"
+mkdir -p "$new/src/libexec" "$new/src/bin" "$new/tools"
+cp -RP "$lib/nvim" "$new/"
+[ ! -d "$lib/kitty" ] || cp -RP "$lib/kitty" "$new/"
+[ ! -f "$lib/tools/rg" ] || cp "$lib/tools/rg" "$new/tools/"
+tar cf - -C "$lib" --exclude=.git --exclude='./site/pack/core/opt/*/tests' ./site | (cd "$new" && tar xf - --no-same-owner)
+tar cf - -C "$here" --exclude=./nvim/user --exclude=./nvim/nvim-pack-lock.json \
+  ./README.md ./kitty.conf ./kitty-look.conf ./kitty-ssh.conf ./clusters ./man ./samples ./nvim |
+  (cd "$new/src" && tar xf - --no-same-owner)
+sed "s/@VERSION@/${VERSION:?}/" "$here/bin/sublimate" >"$new/src/bin/sublimate"
+chmod 755 "$new/src/bin/sublimate"
+cp "$here/libexec/check" "$here/libexec/connect" "$new/src/libexec/"
+chmod -R u+rwX,go+rX,go-w "$new"
+rm -rf "${root:?}/lib/sublimate"
+mv "$new" "$to"
+
+umask 022
+mkdir -p "$root/bin" "$root/share/applications" "$root/share/man/man1" "$root/share/man/man5"
+remove_around
+ln -s ../lib/sublimate/src/bin/sublimate "$root/bin/sublimate"
+for n in 1 5; do
+  cp "$here/man/sublimate.$n" "$root/share/man/man$n/"
+  chmod 644 "$root/share/man/man$n/sublimate.$n"
+done
+if [ -d "$to/kitty" ]; then
+  cat >"$root/share/applications/sublimate.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Sublimate
+Comment=Text editor
+Exec="$prefix/bin/sublimate" %F
+Icon=accessories-text-editor
+Categories=Development;TextEditor;
+MimeType=text/plain;text/markdown;text/csv;text/x-tex;
+StartupWMClass=sublimate
+EOF
+fi
+log "installed $root/bin/sublimate"
+[ "$root" = "$prefix" ] || exit 0
+case ":$PATH:" in *":$prefix/bin:"*) ;; *) log "warning: $prefix/bin is not in PATH" ;; esac

@@ -1,0 +1,70 @@
+#!/bin/sh
+# Checks this system and writes config.mk, which the Makefile reads. Written by
+# hand. The options follow those of autoconf.
+set -eu
+cd "$(dirname -- "$0")"
+here=$PWD
+. ./libexec/versions
+# The oldest versions that work, found by testing.
+min_kitty=0.28.1
+min_nvim=0.13.0
+
+usage() {
+  cat <<END
+usage: ./configure [option ...]
+
+  --prefix=DIR               install under DIR [/usr/local]
+  --with-system-kitty[=FILE] use the installed kitty, $min_kitty or newer
+  --with-system-nvim[=FILE]  use the installed Neovim, $min_nvim or newer
+  -h, --help                 show this text
+
+By default, private copies of kitty and Neovim are downloaded, and installed
+under DIR/lib/sublimate.
+END
+}
+
+prefix=/usr/local kitty= nvim=
+for a in "$@"; do
+  case $a in
+  --prefix=*) prefix=${a#*=} ;;
+  --with-system-kitty) kitty=kitty ;;
+  --with-system-kitty=*) kitty=${a#*=} ;;
+  --without-system-kitty) kitty= ;;
+  --with-system-nvim) nvim=nvim ;;
+  --with-system-nvim=*) nvim=${a#*=} ;;
+  --without-system-nvim) nvim= ;;
+  -h | --help) usage; exit ;;
+  *) log "error: unknown option: $a"; usage >&2; exit 2 ;;
+  esac
+done
+case $prefix in "~/"*) prefix=$HOME/${prefix#??} ;; esac
+case $prefix in /*) ;; *) die "--prefix: absolute path required: $prefix" ;; esac
+case $prefix$kitty$nvim in *[!A-Za-z0-9/._+~-]*) die "paths with spaces or special characters are not supported" ;; esac
+
+# system NAME PROGRAM MINIMUM FIELD: sets path and version, or stops.
+system() {
+  path=$(command -v "$2") || die "$1: not found: $2"
+  case $path in /*) ;; *) path=$PWD/$path ;; esac
+  version=$("$path" --version 2>/dev/null | head -n 1 | cut -d' ' -f2 | sed 's/^v//; s/[-+].*//')
+  [ -n "$version" ] || die "$1: $path: does not run"
+  [ "$version" = "$3" ] || newer "$version" "$3" || die "$1: $path: version $version, $3 or newer required"
+  log "$1: $path $version"
+}
+
+sh libexec/needs
+kitty_path= nvim_path=
+if [ -n "$kitty" ]; then system kitty "$kitty" $min_kitty; kitty_path=$path; else log "kitty: private copy"; fi
+if [ -n "$nvim" ]; then system neovim "$nvim" $min_nvim; nvim_path=$path; else log "neovim: private copy"; fi
+
+cat >config.mk.new <<END
+# Written by: ./configure $*
+PREFIX = $prefix
+SYSTEM_KITTY = $kitty_path
+SYSTEM_NVIM = $nvim_path
+MIN_KITTY = $min_kitty
+MIN_NVIM = $min_nvim
+END
+# Left alone when nothing changed, so that make has nothing to do.
+if cmp -s config.mk.new config.mk; then rm -f config.mk.new; else mv config.mk.new config.mk; fi
+log "prefix: $prefix"
+log "wrote config.mk"

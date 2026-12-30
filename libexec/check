@@ -1,0 +1,35 @@
+# Read by "sublimate --check". Prints: name, status, detail. The names are
+# explained in sublimate(1). Leaves result=1 when the editor itself is broken.
+row() { printf '%-10s %-8s %s\n' "$1" "$2" "$3"; }
+prog() { # name, what fails without it, programs (any one will do)
+  local name=$1 lost=$2 p; shift 2
+  for p in "$@"; do
+    if command -v "$p" >/dev/null 2>&1; then row "$name" ok "$(command -v "$p")"; return; fi
+  done
+  row "$name" missing "$lost"
+}
+result=0
+row host - "$(hostname) $(uname -m)"
+row os - "$(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}"), glibc $(ldd --version 2>&1 | head -n 1 | grep -o '[0-9.]*$')"
+row size - "$(du -shc "$lib" "$conf" 2>/dev/null | tail -n 1 | cut -f1)"
+if said=$("$lib/nvim/bin/nvim" --version 2>&1); then row neovim ok "$(printf '%s\n' "$said" | head -n 1 | cut -d' ' -f2)"
+else row neovim failed "$(printf '%s\n' "$said" | head -n 1)"; result=1; fi
+read -r good all bad <<END
+$("$lib/nvim/bin/nvim" --headless -u "$lib/src/nvim/init.lua" -c 'lua local l, bad = require("sublimate.plugins").languages, {} for _, x in ipairs(l) do if not pcall(vim.treesitter.language.inspect, x) then bad[#bad + 1] = x end end io.write((#l - #bad) .. " " .. #l .. " " .. table.concat(bad, " "))' -c 'qa!' 2>/dev/null)
+END
+if [ -n "$good" ] && [ "$good" = "$all" ]; then row parsers ok "$good/$all"; else row parsers failed "${good:-0}/${all:-?} $bad"; result=1; fi
+if [ -n "$term_name" ]; then row terminal ok "$term_name, TERM=$TERM"; else row terminal unknown "TERM=$TERM"; fi
+if [ "$SUBLIMATE_KEYS" = 1 ]; then row keys ok "all shortcuts"; else row keys partial "Ctrl+Shift may not arrive; F1 opens the palette"; fi
+case $term_name in *[kK]itty* | *[gG]hostty* | *[wW]ez[tT]erm*) row graphics ok "" ;; *) row graphics missing "no pictures; see sublimate --ssh" ;; esac
+[ -z "${TMUX:-}" ] || row tmux active "may block keys and graphics"
+. "$lib/src/nvim/bin/module-init.sh"
+if type module >/dev/null 2>&1; then row modules ok "${LOADEDMODULES:-none loaded}"; else row modules none ""; fi
+if [ -f "$conf/user/modules.sh" ]; then row modules.sh ok "$conf/user/modules.sh"; else row modules.sh none ""; fi
+prog rg "slower find in files" rg
+prog latex "no LaTeX preview, no equations" latexmk tectonic pdflatex
+prog pdf "no PDF or LaTeX preview, no equations" pdftoppm
+prog image "no equations; PNG pictures only" magick convert
+prog svg "ImageMagick used if present" rsvg-convert
+prog gnuplot "no gnuplot preview" gnuplot
+prog graphviz "no Graphviz preview" dot
+prog plantuml "no PlantUML preview" plantuml

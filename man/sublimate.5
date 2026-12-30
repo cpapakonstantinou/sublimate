@@ -1,0 +1,239 @@
+'\" t
+.TH SUBLIMATE 5 2026-12-30 Sublimate "File Formats"
+.SH NAME
+sublimate \- shortcuts and configuration of the Sublimate editor
+.SH DESCRIPTION
+User configuration is read from
+.IR ~/.config/sublimate/user/ .
+All files are optional.
+Installing and upgrading leave the directory alone.
+.TP
+.I init.lua
+Settings and shortcuts.
+.TP
+.I snippets/
+Snippets.
+.TP
+.I modules.sh
+Environment modules to load.
+.SH SHORTCUTS
+Ctrl acts, Alt goes to a place.
+Without Shift they apply to the text, with Shift to the editor.
+Ctrl+Alt is not used.
+The names are those of the command palette (Ctrl+Shift+P or F1).
+"Tools: Shortcuts by Modifier" lists the current state, including changes made
+in
+.IR init.lua .
+.SS "Ctrl: act on the text"
+.TS
+l l.
+Ctrl+N	File: New
+Ctrl+O	File: Open
+Ctrl+S	File: Save
+Ctrl+W	File: Close Tab
+Ctrl+Z	Edit: Undo
+Ctrl+Y	Edit: Redo
+Ctrl+C, Ctrl+Insert	Edit: Copy
+Ctrl+X, Shift+Del	Edit: Cut
+Ctrl+R	Edit: Duplicate Line
+Ctrl+K	Edit: Delete Line
+Ctrl+Up	Edit: Move Line Up
+Ctrl+Down	Edit: Move Line Down
+Ctrl+J	Edit: Join Lines
+Ctrl+/	Edit: Toggle Comment
+Ctrl+]	Edit: Indent
+Ctrl+[	Edit: Unindent
+Ctrl+Tab	Edit: Toggle Tabs or Spaces for Indents
+Ctrl+Enter	Edit: Insert Line After
+Ctrl+E	Edit: Insert Line Before
+Ctrl+U	Edit: Switch Case
+Ctrl+A	Selection: Select All
+Ctrl+L	Selection: Expand to Line
+Ctrl+B	Selection: Expand to Brackets
+Ctrl+D	Selection: Add Next Match
+Ctrl+P	Selection: Skip Match
+Ctrl+G	Selection: Add All Matches
+Ctrl+T	Selection: Split into Lines
+Ctrl+,	Selection: Add Cursor Above
+Ctrl+.	Selection: Add Cursor Below
+Ctrl+F	Find: Find
+Ctrl+H	Find: Replace
+Ctrl+V	Paste
+Ctrl+click	Add Cursor
+.TE
+.SS "Alt: go to a place in the text"
+.TS
+l l.
+Alt+N, F3	Find: Find Next
+Alt+P, Shift+F3	Find: Find Previous
+Alt+R	Goto: Symbol
+Alt+G	Goto: Line
+Alt+M	Goto: Matching Bracket
+.TE
+.SS "Ctrl+Shift: act on the editor"
+.TS
+l l.
+Ctrl+Shift+T	File: Reopen Closed File
+Ctrl+Shift+Q	File: Quit
+Ctrl+Shift+F	Find: Find in Files
+Ctrl+Shift+E	View: Toggle Side Bar
+Ctrl+Shift+P, F1	View: Command Palette
+Ctrl+Shift+B	View: Preview
+Ctrl+Shift+[	View: Fold
+Ctrl+Shift+]	View: Unfold
+Ctrl+Shift+PgDn	View: Move File to the Next Pane
+Ctrl+Shift+PgUp	View: Move File to the Previous Pane
+Ctrl+Shift+\(ga	View: Terminal
+Ctrl+Shift+1	Layout: Single
+Ctrl+Shift+2	Layout: 2 Columns
+Ctrl+Shift+3	Layout: 3 Columns
+Ctrl+Shift+4	Layout: 4 Columns
+Ctrl+Shift+8	Layout: 2 Rows
+Ctrl+Shift+9	Layout: 3 Rows
+Ctrl+Shift+5	Layout: Grid
+.TE
+.SS "Alt+Shift: go to a place in the editor"
+.TS
+l l.
+Alt+Shift+P	Goto: Anything
+Alt+Shift+0	View: Focus Side Bar
+Alt+Shift+PgDn	View: Next Tab
+Alt+Shift+PgUp	View: Previous Tab
+Alt+Shift+Left	View: Pane to the Left
+Alt+Shift+Right	View: Pane to the Right
+Alt+Shift+Up	View: Pane Above
+Alt+Shift+Down	View: Pane Below
+Alt+Shift+1 ... 9	Goto: Tab 1 ... 9
+.TE
+.SS "Other"
+.TS
+l l.
+F9	Edit: Sort Lines
+F6	View: Next Pane
+Shift+F6	View: Previous Pane
+Shift+arrows	Select
+Ctrl+Shift+Left, Right	Select by Word
+F11	Full Screen
+.TE
+.SS "File tree"
+.TS
+l l.
+Enter, Right	Open
+Left	Close Folder
+Backspace	Parent Folder
+F2	Rename
+Ctrl+N	Add
+Ctrl+C, Ctrl+V	Copy, Paste
+Del	Delete
+F5	Refresh
+Esc	Return to the Text
+.TE
+.SS Terminal pane
+Shortcuts with Shift reach the editor, all others the shell.
+Ctrl+Shift+C copies and Ctrl+Shift+V pastes.
+.SS Conflicts
+Shortcuts taken by the desktop do not reach the editor.
+.SH SETTINGS
+.I init.lua
+is a Lua file, run at start after the defaults.
+"Tools: Settings and Key Bindings" opens it.
+Neovim options are set through
+.BR vim.o .
+.TP
+.BI "require(\(aqsublimate.commands\(aq).bind(" key ", " command )
+Bind
+.I key
+to
+.IR command ,
+the name of a palette command or a Lua function.
+In
+.I key
+C is Ctrl, S is Shift, M is Alt, as in
+.BR <C\-S\-d> .
+.TP
+.BI "require(\(aqsublimate.commands\(aq).unbind(" key )
+Remove a shortcut.
+.PP
+"View: Colour Theme" selects the theme and stores the choice.
+Themes are Sublimate and the Monokai Pro variants Pro, Classic, Machine,
+Octagon, Ristretto, Spectrum and Light, from the community port
+monokai-pro.nvim (MIT licence).
+.PP
+"View: Toggle Vim Mode" makes Esc leave insert mode, as in
+.BR vim (1).
+.SH SNIPPETS
+A snippet is a trigger word expanded with Tab.
+Tab then moves to the next field, Shift+Tab to the previous one.
+"Snippets: Insert" lists those for the current file, "Snippets: Edit" opens the
+user file for its language.
+User snippets override the included ones with the same trigger.
+.TP
+.IB language .snippets
+Any number of entries of the form
+.IP
+.nf
+snippet \fItrigger\fR  \fIdescription\fR
+	\fIbody\fR
+.fi
+.IP
+The body is indented by one tab.
+.BR $1 ", " ${1:text}
+are fields,
+.B $0
+is the final position,
+.B \e$
+is a literal dollar sign.
+Lines starting with # outside a body are comments.
+.TP
+.I *.sublime\-snippet
+Snippet files of Sublime Text.
+.SH MODULES
+.I modules.sh
+is sourced by
+.BR bash (1)
+at each start, after the
+.B module
+command has been set up.
+It can also be sourced in a shell.
+Examples for GWDG and Jean Zay are in
+.I lib/sublimate/src/clusters/
+under the installation prefix; see CLUSTERS in
+.BR sublimate (1).
+.PP
+"Tools: Load Module" loads a module into the running editor.
+.SH VERSIONS
+.I nvim/versions
+in the source folder lists the programs and plugins that are built.
+.B make update
+changes it.
+Each line has the fields
+.IP
+.I name machine version sha256 address
+.PP
+.I machine
+is
+.BR x86_64 ,
+.B aarch64
+or
+.BR plugin .
+.B %
+in
+.I address
+stands for the version.
+For plugins the version is a commit hash and
+.I sha256
+is \-.
+.B neovim\-portable
+is the build for
+.BR "make pack" .
+.SH EXAMPLES
+.nf
+local bind = require(\(aqsublimate.commands\(aq).bind
+vim.o.shiftwidth = 2
+bind(\(aq<F8>\(aq, \(aqLayout: Grid\(aq)
+bind(\(aq<C\-M\-d>\(aq, function() vim.cmd(\(aqdiffthis\(aq) end)
+.fi
+.SH SEE ALSO
+.BR sublimate (1),
+.BR nvim (1),
+.BR module (1)

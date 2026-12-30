@@ -1,0 +1,35 @@
+\documentclass{article}
+\usepackage{amsmath}
+\title{Guided modes of a dielectric slab}
+\author{Sample}
+\begin{document}
+\maketitle
+\section{The equation}
+A core of index $n_1$ and thickness $d$ lies between claddings of index
+$n_2 < n_1$. For TE polarisation the field
+$E_y(x)\,e^{i(\beta z - \omega t)}$ obeys
+\begin{equation}
+  \frac{d^2 E_y}{dx^2} + \left( k_0^2 n^2(x) - \beta^2 \right) E_y = 0 ,
+  \qquad k_0 = \frac{2\pi}{\lambda} .
+\end{equation}
+
+\section{Guided modes}
+The field oscillates in the core and decays in the cladding, with
+\[
+  \kappa = \sqrt{k_0^2 n_1^2 - \beta^2} , \qquad
+  \gamma = \sqrt{\beta^2 - k_0^2 n_2^2} .
+\]
+Continuity of $E_y$ and $dE_y/dx$ at $x = \pm d/2$ gives the mode condition
+\begin{equation}
+  \kappa d = m\pi + 2 \arctan\frac{\gamma}{\kappa} , \qquad m = 0, 1, 2, \dots
+\end{equation}
+\newpage
+\section{Example}
+Silicon nitride ($n_1 = 1.996$) in silica ($n_2 = 1.444$) at
+$\lambda = 1.55\,\mu\mathrm{m}$ carries a single TE mode for
+\[
+  d < \frac{\lambda}{2\sqrt{n_1^2 - n_2^2}} = 0.562\,\mu\mathrm{m} .
+\]
+At $d = 0.8\,\mu\mathrm{m}$ there are two, with
+$\beta / k_0 = 1.8836$ and $1.5613$.
+\end{document}

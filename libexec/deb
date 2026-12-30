@@ -1,0 +1,71 @@
+#!/bin/sh
+# deb ROOT VERSION ARCH MAINTAINER
+# Adds what Debian wants to an installation in ROOT, so that dpkg-deb can pack
+# it. Used by "make deb".
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$1 release=$2 arch=$3 maintainer=$4
+. "$here/libexec/versions"
+command -v objdump >/dev/null 2>&1 || die "objdump: not found (package binutils)"
+lib=$root/usr/lib/sublimate
+doc=$root/usr/share/doc/sublimate
+mkdir -p "$root/DEBIAN" "$doc"
+
+# The newest glibc that any of the programs asks for.
+glibc=$(find "$lib" -type f \( -name '*.so*' -o -perm -u+x \) -exec objdump -T {} + 2>/dev/null |
+  grep -o 'GLIBC_[0-9.]*' | cut -d_ -f2 | sort -Vu | tail -n 1)
+[ -n "$glibc" ] || die "deb: glibc version not found"
+
+gzip -9n "$root"/usr/share/man/man?/sublimate.?
+cp "$here/README.md" "$doc/"
+{
+  echo "Sublimate bundles unmodified official builds and plugins:"
+  echo
+  for n in neovim kitty snacks.nvim render-markdown.nvim csvview.nvim mini.nvim monokai-pro.nvim nvim-treesitter; do
+    case $n in neovim) [ -z "${SYSTEM_NVIM:-}" ] || continue ;; kitty) [ -z "${SYSTEM_KITTY:-}" ] || continue ;; esac
+    case $n in neovim) lookup $n; l="Apache-2.0 and Vim" ;; kitty) lookup $n; l=GPL-3.0 ;; snacks.nvim | nvim-treesitter) lookup $n plugin; l=Apache-2.0 ;; *) lookup $n plugin; l=MIT ;; esac
+    echo "$n $version"
+    echo "  licence: $l"
+    echo "  source:  $(printf '%s\n' "$url" | cut -d/ -f1-5)"
+  done
+  echo
+  echo "On Debian the full texts of Apache-2.0 and GPL-3.0 are in"
+  echo "/usr/share/common-licenses. Those of the plugins follow."
+  for f in "$lib"/site/pack/core/opt/*/LICENSE; do
+    echo
+    echo "---- $(basename "$(dirname "$f")")"
+    cat "$f"
+  done
+} >"$doc/copyright"
+
+depends="libc6 (>= $glibc), libgcc-s1, libstdc++6"
+if [ -n "${SYSTEM_NVIM:-}" ]; then
+  [ "$SYSTEM_NVIM" = /usr/bin/nvim ] || die "deb: --with-system-nvim needs /usr/bin/nvim, not $SYSTEM_NVIM"
+  depends="$depends, neovim (>= $MIN_NVIM)"
+fi
+if [ -n "${SYSTEM_KITTY:-}" ]; then
+  [ "$SYSTEM_KITTY" = /usr/bin/kitty ] || die "deb: --with-system-kitty needs /usr/bin/kitty, not $SYSTEM_KITTY"
+  depends="$depends, kitty (>= $MIN_KITTY)"
+else
+  # What the kitty in the package does not bring along.
+  depends="$depends, libdbus-1-3, libegl1, libfontconfig1, libgl1, libx11-6, libx11-xcb1, libxcb1, libxcb-xkb1, libxcursor1, libxi6, libxinerama1, libxrandr2"
+fi
+
+cat >"$root/DEBIAN/control" <<EOF
+Package: sublimate
+Version: $release
+Architecture: $arch
+Maintainer: $maintainer
+Section: editors
+Priority: optional
+Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)
+Depends: $depends
+Recommends: fd-find, imagemagick, librsvg2-bin, man-db, openssh-client, poppler-utils, ripgrep, wl-clipboard | xclip
+Suggests: gnuplot, graphviz, latexmk, plantuml, texlive-latex-extra
+Description: text editor with Sublime Text conventions
+ Based on Neovim, with a file tree, split panes, multiple cursors, snippets
+ and previews of LaTeX, Markdown, CSV, SVG, PDF and diagrams. Runs in its own
+ window or in a terminal.
+EOF
+(cd "$root" && find usr -type f -exec md5sum {} + | sort -k 2) >"$root/DEBIAN/md5sums"
+chmod -R u+rwX,go+rX,go-w "$root"

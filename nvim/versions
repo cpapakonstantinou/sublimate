@@ -1,0 +1,18 @@
+# The programs and plugins in use. "make update" changes this file.
+# name  machine  version  sha256  address
+neovim x86_64 0.13.0 c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0 https://github.com/neovim/neovim/releases/download/v%/nvim-linux-x86_64.tar.gz
+neovim aarch64 0.13.0 2b7008f7f7dbf794b5d9e9a21422d629b4e46df98954b67eca1e0700c21f98b8 https://github.com/neovim/neovim/releases/download/v%/nvim-linux-arm64.tar.gz
+neovim-portable x86_64 0.13.0 5d6e30297dfa0743af165c2487039cc620836b6f25975ea30547e0defcbb2e76 https://github.com/neovim/neovim-releases/releases/download/v%/nvim-linux-x86_64.tar.gz
+neovim-portable aarch64 0.13.0 d716a3c6758dab49b729b4b78e13ebb6ed9d742b4d65459742a60d4e4ec025d2 https://github.com/neovim/neovim-releases/releases/download/v%/nvim-linux-arm64.tar.gz
+kitty x86_64 0.51.1 d309be978f017dbdcccae175d281092fefe7c8bc64478fa620581604ab0b53c0 https://github.com/kovidgoyal/kitty/releases/download/v%/kitty-%-x86_64.txz
+kitty aarch64 0.51.1 9c3e8e38a5068c511e3a94e065cbd2c5af4922d76d2d205d5084018e8572648d https://github.com/kovidgoyal/kitty/releases/download/v%/kitty-%-arm64.txz
+tree-sitter x86_64 0.27.3 7e2749220beb2aa6cfdde777b71539bd6dfbbcaf6ad5ecf5c2fe19eeeabb2c6e https://github.com/tree-sitter/tree-sitter/releases/download/v%/tree-sitter-linux-x64.gz
+tree-sitter aarch64 0.27.3 e6f441fac912f570d5acb20102207d72ed7dd45ce4f14db6396e1a72efbbb1e5 https://github.com/tree-sitter/tree-sitter/releases/download/v%/tree-sitter-linux-arm64.gz
+ripgrep x86_64 16.0.0 54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0 https://github.com/BurntSushi/ripgrep/releases/download/%/ripgrep-%-x86_64-unknown-linux-musl.tar.gz
+ripgrep aarch64 16.0.0 374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110 https://github.com/BurntSushi/ripgrep/releases/download/%/ripgrep-%-aarch64-unknown-linux-musl.tar.gz
+snacks.nvim plugin f0b53692ffae53647b2cfd2627e8d9254994fa04 - https://github.com/folke/snacks.nvim
+render-markdown.nvim plugin 980585a14875971b375d7736e1ac35152834fce0 - https://github.com/MeanderingProgrammer/render-markdown.nvim
+csvview.nvim plugin f61cdcd2053f23df2620cc4f2c6b15bcd19725fa - https://github.com/hat0uma/csvview.nvim
+mini.nvim plugin f04658187acbcb5f43adda6660ae0cb34b3a02fa - https://github.com/nvim-mini/mini.nvim
+monokai-pro.nvim plugin a68e38b8e55d69a215d0f02598900a79c356da9d - https://github.com/loctvl842/monokai-pro.nvim
+nvim-treesitter plugin f4f7bbdd7ad17ceb77d648b023a3017656d3cbeb - https://github.com/nvim-treesitter/nvim-treesitter
